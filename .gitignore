@@ -1,0 +1,4 @@
+.DS_Store
+# local tooling, not part of the app
+.claude/
+node_modules/
