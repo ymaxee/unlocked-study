@@ -193,6 +193,21 @@ textarea.ed:focus-visible { border-color: var(--accent); outline-offset: 0; }
 .sact .btn { justify-content: center; padding: 14px; font-size: 16px; }
 .hint { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
 
+.ic.back { transform: rotate(180deg); }
+.modes { display: grid; gap: 10px; margin: 0 0 16px; }
+.mode { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.mode > .btn { width: 190px; flex: none; justify-content: center; padding: 11px 14px; }
+.mode-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mode-text b { color: var(--text); }
+.mode-opts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; }
+.mode-opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* learn */
+.answer input { width: 100%; padding: 13px 16px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--panel2); margin-bottom: 12px; }
+.answer input:focus-visible { border-color: var(--accent); outline-offset: 0; }
+.why.ok { border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--panel)); }
+.why.no { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--panel)); }
+
 /* quiz */
 .qcard { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
 .qtext { font-size: 20px; font-weight: 600; margin-bottom: 18px; line-height: 1.45; white-space: pre-wrap; text-wrap: pretty; }
@@ -242,6 +257,8 @@ textarea.ed:focus-visible { border-color: var(--accent); outline-offset: 0; }
   .cardlist .item > :nth-child(2) { grid-column: 1; }
   .crow { grid-template-columns: auto 1fr 48px; }
   .crow .meter { display: none; }
+  .mode { flex-direction: column; align-items: stretch; gap: 6px; }
+  .mode > .btn { width: 100%; }
   .flip { height: 300px; }
   .face { font-size: 20px; padding: 20px; }
   .face.back { font-size: 18px; }

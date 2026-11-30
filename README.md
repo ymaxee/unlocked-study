@@ -18,6 +18,7 @@ then visit http://localhost:8765.
 - About 1,700 flashcards, 376 quiz questions and 32 free-response prompts
 - Collapsible notes with highlighted key terms, a "test myself" mode, and an editor with live preview
 - Draft flashcards from the bold terms in any note
+- Three flashcard modes: **Learn** (rounds of multiple choice, then typing, until every card is mastered), **Flip through** (no grading) and **Know / still learning**
 - Search across all notes and cards, light and dark themes, JSON backup and restore
 - Add your own courses and units
 

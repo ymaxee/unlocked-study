@@ -33,7 +33,7 @@ let S = {};
 function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  S = Object.assign({ theme: 'dark', over: {}, cc: [], cu: {}, prog: {}, star: {}, qh: {}, recent: [], frq: {}, open: {}, opt: {} }, raw || {});
+  S = Object.assign({ theme: 'dark', over: {}, cc: [], cu: {}, prog: {}, star: {}, qh: {}, recent: [], frq: {}, open: {}, opt: {}, learn: {} }, raw || {});
 }
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 200); }
@@ -138,9 +138,9 @@ function renderSide(activeCourse) {
 function setMain(html) { main.innerHTML = html; window.scrollTo(0, 0); }
 
 /* ---------------- router ---------------- */
-let study = null, quiz = null, ui = {}, lastHash = location.hash;
+let study = null, quiz = null, browse = null, learn = null, ui = {}, lastHash = location.hash;
 function route() {
-  study = null; quiz = null; ui = {};
+  study = null; quiz = null; browse = null; learn = null; ui = {};
   lastHash = location.hash;
   const h = location.hash.slice(1) || '/';
   const qi = h.indexOf('?');
@@ -268,8 +268,14 @@ function paneCards(u) {
   const o = S.opt;
   const pm = Math.round(100 * s.mastered / s.total), pl = Math.round(100 * s.learning / s.total);
   let h = '<div class="panel"><div class="seg" role="img" aria-label="' + s.mastered + ' mastered, ' + s.learning + ' learning, ' + s.nw + ' new"><i class="m" style="width:' + pm + '%"></i><i class="l" style="width:' + pl + '%"></i></div><div class="legend tnum"><span>' + s.mastered + ' mastered</span><span>' + s.learning + ' learning</span><span>' + s.nw + ' new</span><span>' + s.due + ' due</span></div>' +
-    '<div class="opts"><label><input type="checkbox" id="o-shuf"' + (o.shuf !== false ? ' checked' : '') + '> Shuffle</label><label><input type="checkbox" id="o-due"' + (o.due ? ' checked' : '') + '> Only cards due</label><label><input type="checkbox" id="o-star"' + (o.star ? ' checked' : '') + '> Starred only</label><label><input type="checkbox" id="o-rev"' + (o.rev ? ' checked' : '') + '> Start with definition</label></div>' +
-    '<div class="row"><button class="btn primary" data-act="study">Start Studying · ' + u.cards.length + ' cards</button><button class="btn" data-act="editcards">' + ic('edit', 'sm') + ' Edit cards</button><button class="btn" data-act="dlcards">Export</button><button class="btn bad sm" data-act="resetprog">Reset progress</button></div></div>';
+    '<div class="opts"><label><input type="checkbox" id="o-shuf"' + (o.shuf !== false ? ' checked' : '') + '> Shuffle</label><label><input type="checkbox" id="o-star"' + (o.star ? ' checked' : '') + '> Starred only</label></div>' +
+    '<div class="modes">' + modeBlock('learnstart', 'Learn', 'Multiple choice, then typing, until you master every card.' + learnSummary(u),
+      '<label><input type="checkbox" id="l-mc"' + (o.mc !== false ? ' checked' : '') + '> Multiple choice</label><label><input type="checkbox" id="l-wr"' + (o.wr !== false ? ' checked' : '') + '> Written</label>', true) +
+      modeBlock('browse', 'Flip through', 'Go through the set card by card. Nothing to grade.',
+      '<label><input type="checkbox" id="o-rev"' + (o.rev ? ' checked' : '') + '> Start with definition</label>') +
+      modeBlock('study', 'Know / still learning', 'Sort cards and repeat the ones you miss.',
+      '<label><input type="checkbox" id="o-due"' + (o.due ? ' checked' : '') + '> Only cards due</label>') + '</div>' +
+    '<div class="row"><button class="btn" data-act="editcards">' + ic('edit', 'sm') + ' Edit cards</button><button class="btn" data-act="dlcards">Export</button><span class="sp"></span>' + (S.learn[u.id] ? '<button class="btn sm" data-act="learnreset">Restart Learn</button>' : '') + '<button class="btn bad sm" data-act="resetprog">Reset progress</button></div></div>';
   h += '<h2 class="sh">All cards</h2><div class="panel cardlist" style="padding:6px 0">';
   u.cards.forEach((c, i) => {
     const on = S.star[u.id + '|' + c[0]];
@@ -279,16 +285,232 @@ function paneCards(u) {
   pane.innerHTML = h;
 }
 
-function startStudy() {
-  const u = getUnit(curUnitId());
-  const opt = { shuf: $('#o-shuf').checked, due: $('#o-due').checked, star: $('#o-star').checked, rev: $('#o-rev').checked };
+function modeBlock(act, name, desc, extra, primary) {
+  return '<div class="mode"><button class="btn' + (primary ? ' primary' : '') + '" data-act="' + act + '">' + name + '</button><div class="mode-text"><span class="muted small">' + desc + '</span><span class="mode-opts">' + extra + '</span></div></div>';
+}
+function readOpts() {
+  const opt = { shuf: $('#o-shuf').checked, due: $('#o-due').checked, star: $('#o-star').checked, rev: $('#o-rev').checked, mc: $('#l-mc').checked, wr: $('#l-wr').checked };
   S.opt = Object.assign(S.opt, opt); save();
+  return opt;
+}
+function pickCards(u, opt, useDue) {
   let idx = u.cards.map((c, i) => i);
   if (opt.star) idx = idx.filter(i => S.star[u.id + '|' + u.cards[i][0]]);
-  if (opt.due) idx = idx.filter(i => { const p = pget(u.id, u.cards[i][0]); return !p || p.d <= today(); });
-  if (!idx.length) { toast('No cards match those options. Untick “Only cards due” or “Starred only”.'); return; }
-  if (opt.shuf) idx = shuffle(idx);
-  beginStudy(u.id, idx, opt);
+  if (useDue && opt.due) idx = idx.filter(i => { const p = pget(u.id, u.cards[i][0]); return !p || p.d <= today(); });
+  if (!idx.length) { toast(useDue ? 'No cards match those options. Untick “Only cards due” or “Starred only”.' : 'No starred cards yet. Untick “Starred only” or star some cards.'); return null; }
+  return opt.shuf ? shuffle(idx) : idx;
+}
+function startStudy() {
+  const u = getUnit(curUnitId());
+  const opt = readOpts();
+  const idx = pickCards(u, opt, true);
+  if (idx) beginStudy(u.id, idx, opt);
+}
+/* two-sided card used by both flashcard modes */
+function flipHTML(flipped, c, rev) {
+  const front = rev ? c[1] : c[0], back = rev ? c[0] : c[1];
+  return '<button class="flip' + (flipped ? ' flipped' : '') + '" id="flip" data-act="flip" aria-label="Flip card. Showing ' + (flipped ? 'answer' : 'question') + '"><span class="inner"><span class="face front" aria-hidden="' + flipped + '"><span class="lab">' + (rev ? 'Definition' : 'Term') + '</span>' + MD.inline(front) + '</span><span class="face back" aria-hidden="' + !flipped + '"><span class="lab">' + (rev ? 'Term' : 'Definition') + '</span>' + MD.inline(back) + '</span></span></button>';
+}
+function starButton(uid, front) {
+  const on = !!S.star[uid + '|' + front];
+  return '<button class="star' + (on ? ' on' : '') + '" data-act="starcur" aria-label="' + (on ? 'Unstar' : 'Star') + ' this card" aria-pressed="' + on + '">' + ic('star') + '</button>';
+}
+
+/* ---- flip through: no grading ---- */
+function startBrowse() {
+  const u = getUnit(curUnitId());
+  const opt = readOpts();
+  const idx = pickCards(u, opt, false);
+  if (!idx) return;
+  browse = { uid: u.id, order: idx, i: 0, flipped: false, opt };
+  renderBrowse();
+}
+function renderBrowse() {
+  const b = browse, u = getUnit(b.uid), n = b.order.length;
+  if (b.i >= n) {
+    docTitle('End of set');
+    setMain('<div class="fullpage"><h1>That’s the whole set</h1><p class="muted tnum">You went through ' + n + ' cards.</p><div class="row"><button class="btn primary" data-act="browseagain">Go Through Again</button><button class="btn" data-act="browseprev">Back to Last Card</button><a class="btn" href="#/u/' + u.id + '/cards">Back to Unit</a></div></div>');
+    return;
+  }
+  docTitle('Flip through ' + u.label);
+  const c = u.cards[b.order[b.i]];
+  setMain('<div class="fullpage"><div class="sbar"><a class="btn sm" href="#/u/' + u.id + '/cards">' + ic('x', 'sm') + ' Exit</a><div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="' + n + '" aria-valuenow="' + (b.i + 1) + '"><i style="width:' + Math.round(100 * (b.i + 1) / n) + '%"></i></div><span class="muted small tnum">' + (b.i + 1) + ' / ' + n + '</span>' + starButton(u.id, c[0]) + '</div>' +
+    flipHTML(b.flipped, c, b.opt.rev) +
+    '<div class="sact"><button class="btn" data-act="browseprev"' + (b.i ? '' : ' disabled') + '>' + ic('arrow', 'sm back') + ' Previous</button><button class="btn primary" data-act="browsenext">' + (b.i === n - 1 ? 'Finish' : 'Next') + ' ' + ic('arrow', 'sm') + '</button></div>' +
+    '<p class="hint">Space flips · ← previous · → next · S stars</p></div>');
+  const f = $('#flip'); if (f) f.focus({ preventScroll: true });
+}
+function moveBrowse(d) {
+  if (!browse) return;
+  const i = Math.max(0, Math.min(browse.order.length, browse.i + d));
+  if (i === browse.i) return;
+  browse.i = i; browse.flipped = false; renderBrowse();
+}
+
+/* ---- learn mode ---- */
+const ROUND = 7;
+// fronts that read as questions or descriptions can't fairly be typed from memory
+const QUESTIONY = /\?\s*$|^(why|how|what|where|which|does|do|is|are|can|who|when)\b/i;
+const DESCRIPTIVE = /^(effects?|examples?|sources?|ways|factors|steps|number|common|reading|interpreting|describing|choosing|conditions|properties|traits|methods|strategies|relationship|using|finding|computing|checking|meaning|purpose|causes?|benefits|if|comparing|telling|getting|subtracting|estimating)\b|\bvs\.?\s|[:=]/i;
+const asksFront = front => QUESTIONY.test(front) || DESCRIPTIVE.test(front);
+const plainAscii =s => !/[^\x00-\x7f]/.test(s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’‘“”–—−×]/g, ''));
+function norm(s) {
+  return MD.strip(String(s)).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function canType(front) { return front.length <= 45 && !QUESTIONY.test(front) && !DESCRIPTIVE.test(front) && plainAscii(front) && !!norm(front); }
+// accepted spellings: the term, the term without "(…)", and an abbreviation inside "(…)"
+function variants(front) {
+  const out = [front];
+  const bare = front.replace(/\s*\([^)]*\)/g, '').trim();
+  if (bare && bare !== front) out.push(bare);
+  (front.match(/\(([^)]*)\)/g) || []).forEach(p => { const in_ = p.slice(1, -1); if (/^[A-Z0-9₀-₉]{1,8}$/.test(in_)) out.push(in_); });
+  return out.map(norm).filter(Boolean);
+}
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// returns 'exact', 'close' (one-letter typo) or '' (wrong)
+function checkTyped(typed, front, otherFronts) {
+  const t = norm(typed); if (!t) return '';
+  const squash = s => s.replace(/ /g, '');
+  const targets = variants(front);
+  if (targets.some(x => squash(x) === squash(t))) return 'exact';
+  if (otherFronts.some(f => variants(f).includes(t))) return '';   // they typed a different term
+  const numbers = s => s.split(' ').filter(w => /^(i{1,3}|iv|v|\d+)$/.test(w)).join(',');
+  const close = targets.some(x => x.length >= 8 && x[0] === t[0] && x.split(' ').length === t.split(' ').length && numbers(x) === numbers(t) && editDistance(t, x) === 1);
+  return close ? 'close' : '';
+}
+function stepsFor(front, types) {
+  const written = types.wr && canType(front);
+  if (types.mc && written) return ['mc', 'written'];
+  if (types.mc) return ['mc', 'mc'];
+  return written ? ['written'] : ['mc'];
+}
+function lget(uid) { return S.learn[uid] || (S.learn[uid] = { s: {}, m: {} }); }
+function learnSummary(u) {
+  const d = S.learn[u.id]; if (!d) return '';
+  const types = { mc: S.opt.mc !== false, wr: S.opt.wr !== false };
+  const done = u.cards.filter(c => (d.s[c[0]] || 0) >= stepsFor(c[0], types).length).length;
+  return ' <b class="tnum">' + done + ' of ' + u.cards.length + ' mastered.</b>';
+}
+function startLearn() {
+  const u = getUnit(curUnitId());
+  const opt = readOpts();
+  if (!opt.mc && !opt.wr) { toast('Pick at least one question type for Learn.'); return; }
+  const order = pickCards(u, opt, false);
+  if (order) beginLearn(u.id, order, { mc: opt.mc, wr: opt.wr }, opt);
+}
+function beginLearn(uid, order, types, opt) {
+  lget(uid); save();
+  learn = { uid, order, types, opt, round: [], pos: 0, q: null, res: [], roundNo: 0 };
+  nextRound();
+}
+const stepOf = (u, i) => lget(u.id).s[u.cards[i][0]] || 0;
+const isLearned = (u, i) => stepOf(u, i) >= stepsFor(u.cards[i][0], learn.types).length;
+function nextRound() {
+  const u = getUnit(learn.uid), d = lget(u.id);
+  const rem = learn.order.filter(i => !isLearned(u, i));
+  if (!rem.length) { learn.q = null; renderLearnEnd(true); return; }
+  // cards already in progress (or missed) come back before new ones
+  const seen = i => stepOf(u, i) > 0 || d.m[u.cards[i][0]];
+  const queue = rem.filter(seen).concat(rem.filter(i => !seen(i)));
+  learn.round = shuffle(queue.slice(0, ROUND)); learn.pos = 0; learn.res = []; learn.roundNo++;
+  makeQuestion();
+}
+function makeQuestion() {
+  const u = getUnit(learn.uid), i = learn.round[learn.pos], c = u.cards[i];
+  const steps = stepsFor(c[0], learn.types), k = stepOf(u, i), type = steps[Math.min(k, steps.length - 1)];
+  const isQ = asksFront(c[0]);
+  // "front" prompts show the term; otherwise show the definition and ask for the term
+  const front = type === 'mc' && (isQ || (steps[0] === 'mc' && steps[1] === 'mc' && k === 0));
+  const q = { i, type, front, answered: false, prompt: front ? c[0] : hideTerm(c[1], c[0]), answer: front ? c[1] : c[0] };
+  if (type === 'mc') {
+    const side = front ? 1 : 0;
+    const same = u.cards.filter((x, j) => j !== i && asksFront(x[0]) === isQ);
+    const rest = u.cards.filter((x, j) => j !== i && asksFront(x[0]) !== isQ);
+    let pool = shuffle(same).concat(shuffle(rest));
+    if (pool.length < 3) pool = pool.concat(shuffle(unitsOf(u.course).filter(x => x.id !== u.id).flatMap(x => x.cards)));
+    const wrong = [];
+    // skip any card that shares the prompt: its answer would also be correct
+    for (const x of pool) { if (wrong.length === 3) break; if (x[1 - side] !== c[1 - side] && x[side] !== q.answer && !wrong.includes(x[side])) wrong.push(x[side]); }
+    q.choices = shuffle([q.answer].concat(wrong));
+  }
+  learn.q = q; renderLearn();
+}
+// don't let the definition give the term away
+function hideTerm(def, term) {
+  const bare = term.replace(/\s*\([^)]*\)/g, '').trim();
+  if (bare.length < 4) return def;
+  return def.replace(new RegExp('(^|[^A-Za-z])' + bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'gi'), '$1_____');
+}
+function learnBar(u) {
+  let done = 0, total = 0, learned = 0;
+  learn.order.forEach(i => { const n = stepsFor(u.cards[i][0], learn.types).length; total += n; done += Math.min(n, stepOf(u, i)); if (isLearned(u, i)) learned++; });
+  return '<div class="sbar"><a class="btn sm" href="#/u/' + u.id + '/cards">' + ic('x', 'sm') + ' Exit</a><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><i style="width:' + Math.round(100 * done / total) + '%"></i></div><span class="muted small tnum">' + learned + ' / ' + learn.order.length + ' mastered</span></div>';
+}
+function renderLearn() {
+  const u = getUnit(learn.uid), q = learn.q;
+  docTitle('Learn ' + u.label);
+  const label = q.type === 'written' ? 'Type the term' : (q.front ? (asksFront(u.cards[q.i][0]) ? 'Choose the answer' : 'Choose the definition') : 'Choose the term');
+  let h = '<div class="fullpage">' + learnBar(u) + '<div class="qcard"><div class="muted small tnum" style="margin-bottom:8px">Round ' + learn.roundNo + ' · ' + (learn.pos + 1) + ' of ' + learn.round.length + ' · ' + label + '</div><div class="qtext">' + MD.inline(q.prompt) + '</div>';
+  if (q.type === 'mc') {
+    q.choices.forEach((c, n) => {
+      const cls = q.answered ? (c === q.answer ? ' right' : (c === q.given ? ' wrong' : '')) : '';
+      h += '<button class="choice' + cls + '" data-act="lpick" data-i="' + n + '"' + (q.answered ? ' disabled' : '') + '><span class="k" aria-hidden="true">' + (n + 1) + '</span><span>' + MD.inline(c) + '</span></button>';
+    });
+    if (!q.answered) h += '<div class="row"><span class="sp"></span><button class="btn sm" data-act="ldunno">Don’t know</button></div>';
+  } else {
+    h += '<form class="answer" data-submit="learnanswer" autocomplete="off"><label class="sr" for="la">Your answer</label><input id="la" name="answer" type="text" placeholder="Type the term…" spellcheck="false" autocapitalize="off" value="' + esc(q.given || '') + '"' + (q.answered ? ' readonly' : '') + '>' + (q.answered ? '' : '<div class="row"><button class="btn primary" type="submit">Answer</button><button class="btn" type="button" data-act="ldunno">Don’t know</button></div>') + '</form>';
+  }
+  if (q.answered) {
+    const msg = q.ok ? (q.close ? '<b>Close enough.</b> Correct spelling: ' + MD.inline(q.answer) : '<b>Correct.</b>') : '<b>Not quite.</b> Correct answer: ' + MD.inline(q.answer);
+    h += '<div class="why ' + (q.ok ? 'ok' : 'no') + '" role="status">' + msg + '</div><div class="row" style="margin-top:16px">' + (!q.ok && q.type === 'written' && q.given ? '<button class="btn sm" data-act="loverride">I was right</button>' : '') + '<span class="sp"></span><button class="btn primary" data-act="lnext">Continue ' + ic('arrow', 'sm') + '</button></div>';
+  }
+  h += '</div><p class="hint">' + (q.type === 'mc' ? 'Press 1–' + q.choices.length + ' to answer · Enter to continue' : 'Enter to answer, then Enter to continue') + '</p></div>';
+  setMain(h);
+  const f = q.answered ? $('[data-act=lnext]') : $('#la'); if (f) f.focus({ preventScroll: true });
+}
+// record a result; `before` lets "I was right" replace an earlier miss cleanly
+function scoreLearn(ok) {
+  const u = getUnit(learn.uid), q = learn.q, f = u.cards[q.i][0], d = lget(u.id);
+  if (!q.before) q.before = { s: d.s[f] || 0, m: !!d.m[f], p: JSON.stringify(pget(u.id, f) || null) };
+  const b = q.before, p = JSON.parse(b.p);
+  S.prog[u.id] = S.prog[u.id] || {};
+  if (p) S.prog[u.id][f] = p; else delete S.prog[u.id][f];
+  if (ok) {
+    d.s[f] = b.s + 1; if (b.m) d.m[f] = 1; else delete d.m[f];
+    if (d.s[f] >= stepsFor(f, learn.types).length) {
+      // finished with no misses counts as mastered for spaced repetition
+      const cur = S.prog[u.id][f] || { b: 0, d: 0 };
+      cur.b = Math.min(5, b.m ? Math.max(1, cur.b + 1) : Math.max(3, cur.b + 1));
+      cur.d = today() + INTERVALS[cur.b]; S.prog[u.id][f] = cur;
+    }
+  } else { d.s[f] = b.s; d.m[f] = 1; pset(u.id, f, false); }
+  learn.res[learn.pos] = { i: q.i, ok };
+  q.ok = ok; q.answered = true; save();
+}
+function answerLearn(given, ok, close) {
+  if (!learn || !learn.q || learn.q.answered) return;
+  learn.q.given = given; learn.q.close = close; scoreLearn(ok); renderLearn();
+}
+function renderLearnEnd(all) {
+  const u = getUnit(learn.uid);
+  let nw = 0, fam = 0, done = 0;
+  learn.order.forEach(i => { if (isLearned(u, i)) done++; else if (stepOf(u, i) > 0 || lget(u.id).m[u.cards[i][0]]) fam++; else nw++; });
+  const n = learn.order.length;
+  docTitle(all ? 'Set mastered' : 'Round complete');
+  let h = '<div class="fullpage">' + (all ? '<h1>You’ve mastered this set</h1><p class="muted tnum">All ' + n + ' cards are done.</p>' : '<h1>Round ' + learn.roundNo + ' complete</h1><p class="muted tnum">' + learn.res.filter(r => r.ok).length + ' of ' + learn.res.length + ' correct this round.</p>') +
+    '<div class="panel" style="margin:16px 0"><div class="seg" role="img" aria-label="' + done + ' mastered, ' + fam + ' still learning, ' + nw + ' new"><i class="m" style="width:' + (100 * done / n) + '%"></i><i class="l" style="width:' + (100 * fam / n) + '%"></i></div><div class="legend tnum"><span>' + done + ' mastered</span><span>' + fam + ' still learning</span><span>' + nw + ' new</span></div></div>' +
+    '<div class="row">' + (all ? '<button class="btn primary" data-act="learnagain">Learn Again</button>' : '<button class="btn primary" data-act="lround">Continue ' + ic('arrow', 'sm') + '</button>') + '<a class="btn" href="#/u/' + u.id + '/cards">Back to Unit</a></div>';
+  if (!all) h += '<div class="panel" style="margin-top:16px">' + learn.res.map(r => '<div class="rev"><span class="tag ' + (r.ok ? 'ok' : 'no') + '">' + (r.ok ? 'Correct' : 'Missed') + '</span><b>' + MD.inline(u.cards[r.i][0]) + '</b><div class="small muted" style="margin-top:4px">' + MD.inline(u.cards[r.i][1]) + '</div></div>').join('') + '</div>';
+  setMain(h + '</div>');
+  const f = $('[data-act=lround], [data-act=learnagain]'); if (f) f.focus({ preventScroll: true });
 }
 function beginStudy(uid, idx, opt) {
   study = { uid, queue: idx.slice(), total: idx.length, know: [], learn: [], flipped: false, opt, hist: [] };
@@ -306,11 +528,9 @@ function renderStudy() {
   }
   docTitle('Studying ' + u.label);
   const c = u.cards[st.queue[0]];
-  const star = !!S.star[u.id + '|' + c[0]];
-  const front = st.opt.rev ? c[1] : c[0], back = st.opt.rev ? c[0] : c[1];
   const done = st.know.length;
-  setMain('<div class="fullpage"><div class="sbar"><a class="btn sm" href="#/u/' + u.id + '/cards">' + ic('x', 'sm') + ' Exit</a><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + st.total + '" aria-valuenow="' + done + '"><i style="width:' + Math.round(100 * done / st.total) + '%"></i></div><span class="muted small tnum">' + done + ' / ' + st.total + ' known · ' + st.queue.length + ' left</span><button class="star' + (star ? ' on' : '') + '" data-act="starcur" aria-label="' + (star ? 'Unstar' : 'Star') + ' this card" aria-pressed="' + star + '">' + ic('star') + '</button></div>' +
-    '<button class="flip' + (st.flipped ? ' flipped' : '') + '" id="flip" data-act="flip" aria-label="Flip card. Showing ' + (st.flipped ? 'answer' : 'question') + '"><span class="inner"><span class="face front" aria-hidden="' + st.flipped + '"><span class="lab">' + (st.opt.rev ? 'Definition' : 'Term') + '</span>' + MD.inline(front) + '</span><span class="face back" aria-hidden="' + !st.flipped + '"><span class="lab">' + (st.opt.rev ? 'Term' : 'Definition') + '</span>' + MD.inline(back) + '</span></span></button>' +
+  setMain('<div class="fullpage"><div class="sbar"><a class="btn sm" href="#/u/' + u.id + '/cards">' + ic('x', 'sm') + ' Exit</a><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + st.total + '" aria-valuenow="' + done + '"><i style="width:' + Math.round(100 * done / st.total) + '%"></i></div><span class="muted small tnum">' + done + ' / ' + st.total + ' known · ' + st.queue.length + ' left</span>' + starButton(u.id, c[0]) + '</div>' +
+    flipHTML(st.flipped, c, st.opt.rev) +
     '<div class="sact"><button class="btn bad" data-act="learn">' + ic('x', 'sm') + ' Still learning</button><button class="btn good" data-act="know">' + ic('check', 'sm') + ' Know it</button></div>' +
     '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn sm" data-act="undo"' + (st.hist.length ? '' : ' disabled') + '>' + ic('undo', 'sm') + ' Undo</button><button class="btn sm" data-act="skipcard">Skip</button></div>' +
     '<p class="hint">Space flips · ← still learning · → know it · S stars · U undoes</p></div>');
@@ -520,11 +740,28 @@ const A = {
   },
   resetcards() { if (confirm('Restore the original flashcards for this unit?')) { const id = curUnitId(); if (S.over[id]) delete S.over[id].cards; save(); ui.edit = false; ui.dirty = false; route(); } },
   dlcards() { const u = getUnit(curUnitId()); download(u.id + '-cards.txt', u.cards.map(c => c[0] + ' :: ' + c[1]).join('\n')); },
-  resetprog() { if (confirm('Reset flashcard progress for this unit?')) { delete S.prog[curUnitId()]; save(); route(); } },
+  resetprog() { if (confirm('Reset flashcard and Learn progress for this unit?')) { delete S.prog[curUnitId()]; delete S.learn[curUnitId()]; save(); route(); } },
+  browse: startBrowse,
+  browsenext() { moveBrowse(1); },
+  browseprev() { moveBrowse(-1); },
+  browseagain() { const b = browse; browse = { uid: b.uid, order: b.opt.shuf ? shuffle(b.order) : b.order, i: 0, flipped: false, opt: b.opt }; renderBrowse(); },
+  learnstart: startLearn,
+  lpick(el) { const q = learn && learn.q; if (!q) return; const c = q.choices[+el.dataset.i]; answerLearn(c, c === q.answer); },
+  ldunno() { answerLearn('', false); },
+  loverride() { if (learn && learn.q && learn.q.answered) { learn.q.close = false; scoreLearn(true); renderLearn(); } },
+  lnext() { if (!learn || !learn.q || !learn.q.answered) return; learn.pos++; if (learn.pos < learn.round.length) makeQuestion(); else { const u = getUnit(learn.uid); const all = learn.order.every(i => isLearned(u, i)); learn.q = null; renderLearnEnd(all); } },
+  lround() { if (learn) nextRound(); },
+  learnagain() { const l = learn; delete S.learn[l.uid]; save(); beginLearn(l.uid, l.opt.shuf ? shuffle(l.order) : l.order, l.types, l.opt); },
+  learnreset() { if (confirm('Start Learn over for this unit? Your Learn progress will be cleared.')) { delete S.learn[curUnitId()]; save(); route(); } },
   star(el) { const u = getUnit(curUnitId()); const k = u.id + '|' + u.cards[+el.dataset.i][0]; if (S.star[k]) delete S.star[k]; else S.star[k] = 1; save(); const y = window.scrollY; paneCards(u); window.scrollTo(0, y); const b = $('.star[data-i="' + el.dataset.i + '"]'); if (b) b.focus({ preventScroll: true }); },
-  starcur() { const u = getUnit(study.uid); const k = u.id + '|' + u.cards[study.queue[0]][0]; if (S.star[k]) delete S.star[k]; else S.star[k] = 1; save(); renderStudy(); },
+  starcur() {
+    const m = study || browse; if (!m) return;
+    const u = getUnit(m.uid), i = study ? study.queue[0] : browse.order[browse.i]; if (i === undefined) return;
+    const k = u.id + '|' + u.cards[i][0]; if (S.star[k]) delete S.star[k]; else S.star[k] = 1; save();
+    if (study) renderStudy(); else renderBrowse();
+  },
   study: startStudy,
-  flip() { if (!study) return; study.flipped = !study.flipped; const f = $('#flip'); if (f) { f.classList.toggle('flipped', study.flipped); $$('.face', f).forEach(x => x.setAttribute('aria-hidden', String(x.classList.contains('front') ? study.flipped : !study.flipped))); f.setAttribute('aria-label', 'Flip card. Showing ' + (study.flipped ? 'answer' : 'question')); } },
+  flip() { const m = study || browse; if (!m) return; m.flipped = !m.flipped; const f = $('#flip'); if (f) { f.classList.toggle('flipped', m.flipped); $$('.face', f).forEach(x => x.setAttribute('aria-hidden', String(x.classList.contains('front') ? m.flipped : !m.flipped))); f.setAttribute('aria-label', 'Flip card. Showing ' + (m.flipped ? 'answer' : 'question')); } },
   know() { markCard(true); },
   learn() { markCard(false); },
   skipcard() { if (study && study.queue.length > 1) { study.queue.push(study.queue.shift()); study.flipped = false; renderStudy(); } },
@@ -565,6 +802,16 @@ const A = {
 
 const SUBMIT = {
   search() { location.hash = '#/search?q=' + encodeURIComponent($('#q').value); },
+  learnanswer(form) {
+    const q = learn && learn.q; if (!q || q.answered) return;
+    const typed = form.elements.answer.value.trim(); if (!typed) { toast('Type an answer, or press “Don’t know”.'); return; }
+    const u = getUnit(learn.uid);
+    // any term that shares this definition is a correct answer
+    const def = u.cards[q.i][1];
+    const others = u.cards.filter(c => c[1] !== def).map(c => c[0]);
+    const r = u.cards.filter(c => c[1] === def).reduce((best, c) => best === 'exact' ? best : (checkTyped(typed, c[0], others) || best), '');
+    answerLearn(typed, !!r, r === 'close');
+  },
   newcourse(form) {
     const name = form.elements.course.value.trim(); if (!name) return;
     const cols = ['#a78bfa', '#fb7185', '#22d3ee', '#facc15', '#fb923c'];
@@ -579,6 +826,13 @@ const SUBMIT = {
 };
 
 document.addEventListener('click', e => {
+  // Exit/Back links often point at the current URL, which fires no hashchange.
+  const same = e.target.closest('a[href^="#/"]');
+  if (same && !e.metaKey && !e.ctrlKey && !e.shiftKey && same.getAttribute('href') === location.hash) {
+    e.preventDefault();
+    if (!ui.dirty || confirm('You have unsaved changes. Leave without saving?')) route();
+    return;
+  }
   const el = e.target.closest('[data-act]');
   if (el && A[el.dataset.act]) { if (el.tagName === 'A') e.preventDefault(); A[el.dataset.act](el, e); return; }
   const t = e.target.closest('.test-mode .term');
@@ -596,7 +850,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.body.classList.contains('menu')) { document.body.classList.remove('menu'); return; }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const nativeActivate = (e.key === ' ' || e.key === 'Enter') && /BUTTON|A/.test(e.target.tagName);
-  if (study && study.queue.length) {
+  if (learn) {
+    if (/^[1-9]$/.test(e.key)) { const b = $$('.choice')[+e.key - 1]; if (b && !b.disabled) b.click(); }
+    else if (e.key === 'Enter' && !nativeActivate) { const nb = $('[data-act=lnext], [data-act=lround]'); if (nb) nb.click(); }
+  } else if (browse) {
+    if (e.key === ' ' || e.key === 'Enter') { if (!nativeActivate) { e.preventDefault(); A.flip(); } }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); moveBrowse(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveBrowse(-1); }
+    else if (e.key === 's' || e.key === 'S') A.starcur();
+  } else if (study && study.queue.length) {
     if (e.key === ' ' || e.key === 'Enter') { if (!nativeActivate) { e.preventDefault(); A.flip(); } }
     else if (e.key === 'ArrowRight' || e.key === '2') A.know();
     else if (e.key === 'ArrowLeft' || e.key === '1') A.learn();
