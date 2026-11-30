@@ -184,9 +184,9 @@ textarea.ed:focus-visible { border-color: var(--accent); outline-offset: 0; }
 .prog i { display: block; height: 100%; background: var(--accent); transition: width .25s var(--ease); }
 .flip { display: block; width: 100%; perspective: 1400px; height: 360px; cursor: pointer; margin-bottom: 18px; padding: 0; border: 0; background: none; text-align: center; }
 .flip .inner { display: block; position: relative; width: 100%; height: 100%; transition: transform .45s var(--ease); transform-style: preserve-3d; }
-.flip.flipped .inner { transform: rotateY(180deg); }
+.flip.flipped .inner { transform: rotateX(180deg); }
 .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 34px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); font-size: 24px; line-height: 1.4; overflow: auto; text-wrap: balance; }
-.face.back { transform: rotateY(180deg); font-size: 20px; border-color: var(--accent); }
+.face.back { transform: rotateX(180deg);font-size: 20px; border-color: var(--accent); }
 .face .lab { position: absolute; top: 14px; left: 18px; font-size: 13px; color: var(--muted); }
 .face .term { color: var(--text); }
 .sact { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

@@ -337,7 +337,7 @@ function renderBrowse() {
   setMain('<div class="fullpage"><div class="sbar"><a class="btn sm" href="#/u/' + u.id + '/cards">' + ic('x', 'sm') + ' Exit</a><div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="' + n + '" aria-valuenow="' + (b.i + 1) + '"><i style="width:' + Math.round(100 * (b.i + 1) / n) + '%"></i></div><span class="muted small tnum">' + (b.i + 1) + ' / ' + n + '</span>' + starButton(u.id, c[0]) + '</div>' +
     flipHTML(b.flipped, c, b.opt.rev) +
     '<div class="sact"><button class="btn" data-act="browseprev"' + (b.i ? '' : ' disabled') + '>' + ic('arrow', 'sm back') + ' Previous</button><button class="btn primary" data-act="browsenext">' + (b.i === n - 1 ? 'Finish' : 'Next') + ' ' + ic('arrow', 'sm') + '</button></div>' +
-    '<p class="hint">Space flips · ← previous · → next · S stars</p></div>');
+    '<p class="hint">Space or ↑ ↓ flips · ← previous · → next · S stars</p></div>');
   const f = $('#flip'); if (f) f.focus({ preventScroll: true });
 }
 function moveBrowse(d) {
@@ -533,7 +533,7 @@ function renderStudy() {
     flipHTML(st.flipped, c, st.opt.rev) +
     '<div class="sact"><button class="btn bad" data-act="learn">' + ic('x', 'sm') + ' Still learning</button><button class="btn good" data-act="know">' + ic('check', 'sm') + ' Know it</button></div>' +
     '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn sm" data-act="undo"' + (st.hist.length ? '' : ' disabled') + '>' + ic('undo', 'sm') + ' Undo</button><button class="btn sm" data-act="skipcard">Skip</button></div>' +
-    '<p class="hint">Space flips · ← still learning · → know it · S stars · U undoes</p></div>');
+    '<p class="hint">Space or ↑ ↓ flips · ← still learning · → know it · S stars · U undoes</p></div>');
   const f = $('#flip'); if (f) f.focus({ preventScroll: true });
 }
 function markCard(k) {
@@ -855,11 +855,13 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'Enter' && !nativeActivate) { const nb = $('[data-act=lnext], [data-act=lround]'); if (nb) nb.click(); }
   } else if (browse) {
     if (e.key === ' ' || e.key === 'Enter') { if (!nativeActivate) { e.preventDefault(); A.flip(); } }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); A.flip(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); moveBrowse(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); moveBrowse(-1); }
     else if (e.key === 's' || e.key === 'S') A.starcur();
   } else if (study && study.queue.length) {
     if (e.key === ' ' || e.key === 'Enter') { if (!nativeActivate) { e.preventDefault(); A.flip(); } }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); A.flip(); }
     else if (e.key === 'ArrowRight' || e.key === '2') A.know();
     else if (e.key === 'ArrowLeft' || e.key === '1') A.learn();
     else if (e.key === 's' || e.key === 'S') A.starcur();
